@@ -90,9 +90,27 @@ assert(not has_key(formatting_keys, '<leader>f', 'n'), 'formatting still owns th
 local snacks_spec = require('plugins.snacks')[1]
 local snacks_keys = get_plugin_keys('plugins.snacks', 'folke/snacks.nvim')
 assert(snacks_spec.opts.zen.enabled, 'Snacks Zen module must be enabled')
+assert(snacks_spec.opts.zen.toggles.dim == false, 'Snacks Zen should not dim the central code')
+assert(snacks_spec.opts.zen.toggles.git_signs == false, 'Zen Git signs behavior changed')
+assert(snacks_spec.opts.zen.toggles.mini_diff_signs == false, 'Zen MiniDiff signs behavior changed')
 assert(snacks_spec.opts.zen.center, 'Zen mode must center the editor window')
-assert(snacks_spec.opts.zen.win.width == 120, 'Zen editor width should be capped at 120 columns')
+assert(snacks_spec.opts.zen.win.width == 0.8, 'Zen editor should use 80% of the ultrawide display')
+assert(snacks_spec.opts.zen.win.col == 0.1, 'Zen editor should have equal side margins')
+assert(snacks_spec.opts.zen.zoom.center, 'Zoom mode should center the editor')
+assert(snacks_spec.opts.zen.zoom.win.width == 0.8, 'Zoom mode should use 80% of the ultrawide display')
+assert(snacks_spec.opts.zen.zoom.win.col == 0.1, 'Zoom mode should have equal side margins')
 assert(has_key(snacks_keys, '<leader>uz', 'n'), 'UI -> Zen mapping is missing')
+
+local no_neck_pain_spec = require('plugins.no-neck-pain')[1]
+local no_neck_pain_keys = no_neck_pain_spec.keys
+assert(no_neck_pain_spec[1] == 'shortcuts/no-neck-pain.nvim', 'No Neck Pain plugin is missing')
+assert(no_neck_pain_spec.version == '*', 'No Neck Pain should use the latest stable release')
+assert(no_neck_pain_spec.opts.width == 120, 'No Neck Pain should center a 120-column editor')
+assert(no_neck_pain_spec.opts.mappings.enabled == false, 'No Neck Pain default mappings should be disabled')
+assert(no_neck_pain_spec.opts.autocmds.enableOnVimEnter == false, 'No Neck Pain must not start automatically')
+assert(no_neck_pain_spec.opts.autocmds.enableOnTabEnter == false, 'No Neck Pain must not enable on tab entry')
+assert(no_neck_pain_spec.opts.buffers.scratchPad.enabled == false, 'No Neck Pain scratchpads should be disabled')
+assert(has_key(no_neck_pain_keys, '<leader>uN', 'n'), 'UI -> No Neck Pain mapping is missing')
 assert(not has_key(snacks_keys, '<leader>z', 'n'), 'Zen still owns the vault prefix')
 assert(has_key(snacks_keys, '<leader>gB', 'n'), 'Git Browse mapping is missing')
 assert(has_key(snacks_keys, 'gI', 'n') and has_key(snacks_keys, '<leader>gI', 'n'), 'implementation and GitHub issue mappings must remain separate')
@@ -155,6 +173,7 @@ local key_specs = {
   testing_keys,
   neogen_keys,
   refactor_keys,
+  no_neck_pain_keys,
 }
 local declared = {}
 for _, keys in ipairs(key_specs) do
@@ -176,5 +195,7 @@ end
 local git_docs = read 'SNACKS_KEYBINDS.md'
 contains(git_docs, '| `<leader>gB` | Git browse', 'Snacks keybinding reference does not document Git Browse')
 contains(git_docs, '| `<leader>uB` | Toggle Git blame', 'Snacks keybinding reference does not document Git Blame')
+contains(git_docs, '| `<leader>uN` | Toggle no-neck-pain', 'Keybinding reference does not document no-neck-pain')
+contains(read 'KEYMAPS-TO-TRY.md', '| `<leader>uN` | Toggle no-neck-pain', 'Keymap trial guide does not document no-neck-pain')
 
 print 'keymap regression tests passed'

@@ -54,9 +54,12 @@ Format-on-save controls remain `<leader>uf` (global) and `<leader>uF` (current b
 |---|---|---|
 | `<leader>gB` | Open current file/revision in the browser (Git Browse) | Kept for Git/GitHub |
 | `<leader>uB` | Toggle Git Blame | Moved out of Git Browse's key |
-| `<leader>uz` | Toggle Zen mode | Moved under UI options |
-| `<leader>Z` | Toggle Zen zoom | — |
+| `<leader>uz` | Toggle Snacks Zen mode | Centered floating window; code dimming disabled |
+| `<leader>Z` | Toggle Snacks Zen zoom | — |
+| `<leader>uN` | Toggle no-neck-pain centered column | Side margins; starts at 120 columns |
 | `<leader>gI` | GitHub issues, all states | Distinct from `gI` (LSP implementation) |
+
+Try only one centering mode at a time: turn off Snacks Zen/Zoom before enabling no-neck-pain, and toggle no-neck-pain off before returning to Snacks. Adjust its width with `:NoNeckPainResize 100`, `120`, or another column count.
 
 ## Documentation generation
 

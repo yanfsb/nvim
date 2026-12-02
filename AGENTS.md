@@ -145,7 +145,8 @@ All file/symbol/grep navigation uses **Snacks picker** exclusively (no Telescope
 **Note:** Requires `gh` CLI installed and authenticated (`gh auth login`)
 
 **UI:**
-- `<leader>uz` - Toggle Zen mode
+- `<leader>uz` - Toggle Snacks Zen mode (centered floating editor, no code dimming)
+- `<leader>uN` - Toggle no-neck-pain centered column (120 columns)
 
 **Vim Internals:**
 - `<leader>sc` - Commands

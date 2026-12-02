@@ -118,7 +118,8 @@ This document summarizes the navigation, code-action, and Snacks.nvim mappings c
 | Keybinding | Description |
 |------------|-------------|
 | `<leader>uB` | Toggle Git blame |
-| `<leader>uz` | Toggle Zen mode |
+| `<leader>uz` | Toggle Snacks Zen mode (code dimming disabled) |
+| `<leader>uN` | Toggle no-neck-pain centered column (120 columns) |
 | `<leader>uC` | Colorscheme picker |
 
 ## Other Snacks Features
@@ -126,7 +127,9 @@ This document summarizes the navigation, code-action, and Snacks.nvim mappings c
 ### Window Management
 | Keybinding | Description |
 |------------|-------------|
-| `<leader>Z` | Toggle Zoom |
+| `<leader>Z` | Toggle Snacks Zoom |
+
+For the side-margin layout, use either Snacks Zen/Zoom or no-neck-pain at a time. Adjust no-neck-pain's centered width with `:NoNeckPainResize 100` (or another column count).
 
 ### Scratch Buffers
 | Keybinding | Description |

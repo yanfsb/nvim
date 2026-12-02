@@ -41,11 +41,20 @@ return {
         timeout = 3000,
       },
       picker = { enabled = true },
-      -- Center the editing window in a fixed-width float on ultrawide displays.
+      -- Keep the editor centered and large on ultrawide displays.
       zen = {
         enabled = true,
+        toggles = {
+          dim = false,
+          git_signs = false,
+          mini_diff_signs = false,
+        },
         center = true,
-        win = { style = 'zen', width = 120 },
+        win = { style = 'zen', position = 'float', width = 0.8, col = 0.1 },
+        zoom = {
+          center = true,
+          win = { style = 'zen', position = 'float', width = 0.8, col = 0.1, backdrop = false },
+        },
       },
       quickfile = { enabled = true },
       scope = { enabled = true },

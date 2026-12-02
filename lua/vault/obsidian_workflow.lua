@@ -3,22 +3,22 @@ local M = {}
 local VAULT = vim.fn.expand '~/vault'
 
 M.domains = {
-  { code = '3000', name = 'Bitcoin', folder = '10-Concepts/3000-Bitcoin', topic = 'bitcoin' },
-  { code = '3100', name = 'Cryptography', folder = '10-Concepts/3100-Cryptography', topic = 'cryptography' },
-  { code = '3200', name = 'Networks', folder = '10-Concepts/3200-Networks', topic = 'networks' },
-  { code = '3300', name = 'Distributed Systems', folder = '10-Concepts/3300-Distributed-Systems', topic = 'distributed-systems' },
-  { code = '3400', name = 'Programming Language Theory', folder = '10-Concepts/3400-Programming Language Theory', topic = 'programming-languages' },
-  { code = '3500', name = 'Functional Programming', folder = '10-Concepts/3500-Functional Programming', topic = 'functional-programming' },
-  { code = '3600', name = 'Algorithms', folder = '10-Concepts/3600-Algorithms & Dynamic Programming', topic = 'algorithms' },
-  { code = '3700', name = 'Mathematics', folder = '10-Concepts/3700-Mathematics', topic = 'mathematics' },
-  { code = '3800', name = 'Data Analytics', folder = '10-Concepts/3800-Data Analytics', topic = 'data-analytics' },
-  { code = '3900', name = 'Software Engineering', folder = '10-Concepts/3900-Experimental Software Engineering', topic = 'software-engineering' },
-  { code = '4000', name = 'Embedded Systems', folder = '10-Concepts/4000-Embedded Systems', topic = 'embedded-systems' },
-  { code = '4100', name = 'Career', folder = '10-Concepts/4100-Career', topic = 'career' },
-  { code = '4200', name = 'Philosophy', folder = '10-Concepts/4200-Philosophy', topic = 'philosophy' },
-  { code = '4300', name = 'Strategy & Psychology', folder = '10-Concepts/4300-Strategy & Psychology', topic = 'strategy' },
-  { code = '4400', name = 'Warfare', folder = '10-Concepts/4400-Warfare', topic = 'warfare' },
-  { code = '4500', name = 'Training', folder = '10-Concepts/4500-Training', topic = 'training' },
+  { code = '1000', name = 'Bitcoin', folder = '10-Concepts/1000-Bitcoin', topic = 'bitcoin' },
+  { code = '1100', name = 'Cryptography', folder = '10-Concepts/1100-Cryptography', topic = 'cryptography' },
+  { code = '1200', name = 'Networks', folder = '10-Concepts/1200-Networks', topic = 'networks' },
+  { code = '1300', name = 'Distributed Systems', folder = '10-Concepts/1300-Distributed-Systems', topic = 'distributed-systems' },
+  { code = '1400', name = 'Programming Language Theory', folder = '10-Concepts/1400-Programming Language Theory', topic = 'programming-languages' },
+  { code = '1500', name = 'Functional Programming', folder = '10-Concepts/1500-Functional Programming', topic = 'functional-programming' },
+  { code = '1600', name = 'Algorithms', folder = '10-Concepts/1600-Algorithms & Dynamic Programming', topic = 'algorithms' },
+  { code = '1700', name = 'Data Analytics', folder = '10-Concepts/1700-Data Analytics', topic = 'data-analytics' },
+  { code = '1800', name = 'Software Engineering', folder = '10-Concepts/1800-Experimental Software Engineering', topic = 'software-engineering' },
+  { code = '1900', name = 'Embedded Systems', folder = '10-Concepts/1900-Embedded Systems', topic = 'embedded-systems' },
+  { code = '2000', name = 'Mathematics', folder = '10-Concepts/2000-Mathematics', topic = 'mathematics' },
+  { code = '3000', name = 'Philosophy', folder = '10-Concepts/3000-Philosophy', topic = 'philosophy' },
+  { code = '4000', name = 'Strategy & Psychology', folder = '10-Concepts/4000-Strategy & Psychology', topic = 'strategy' },
+  { code = '4100', name = 'Warfare', folder = '10-Concepts/4100-Warfare', topic = 'warfare' },
+  { code = '5000', name = 'Career', folder = '10-Concepts/5000-Career', topic = 'career' },
+  { code = '5100', name = 'Training', folder = '10-Concepts/5100-Training', topic = 'training' },
 }
 
 local function notify(message, level)
@@ -46,17 +46,156 @@ local function code_from_stem(stem)
   return tostring(stem or ''):match '^([0-9]+[a-z][a-z0-9]*)%-'
 end
 
+local function parse_code(code)
+  local family, suffix = tostring(code or ''):match '^(%d+)(.*)$'
+  if not family then
+    return nil
+  end
+
+  local tokens = {}
+  local position = 1
+  while position <= #suffix do
+    local letters = suffix:match('^([a-z]+)', position)
+    local digits = suffix:match('^(%d+)', position)
+    local value = letters or digits
+    if not value then
+      return nil
+    end
+    local kind = letters and 'letter' or 'number'
+    if tokens[#tokens] and tokens[#tokens].kind == kind then
+      return nil
+    end
+    tokens[#tokens + 1] = { kind = kind, value = value }
+    position = position + #value
+  end
+
+  if #tokens > 0 and tokens[1].kind ~= 'letter' then
+    return nil
+  end
+  return family, tokens
+end
+
+local function token_rank(token)
+  if token.kind == 'number' then
+    return tonumber(token.value)
+  end
+
+  local rank = 0
+  for index = 1, #token.value do
+    rank = rank * 26 + string.byte(token.value, index) - string.byte 'a' + 1
+  end
+  return rank
+end
+
+local function token_from_rank(kind, rank)
+  if kind == 'number' then
+    return tostring(rank)
+  end
+
+  local letters = ''
+  while rank > 0 do
+    rank = rank - 1
+    letters = string.char(string.byte 'a' + rank % 26) .. letters
+    rank = math.floor(rank / 26)
+  end
+  return letters
+end
+
+local function collect_ids(stems)
+  local ids = {}
+  for key, value in pairs(stems or {}) do
+    local stem = type(key) == 'number' and value or key
+    local id = code_from_stem(stem) or (parse_code(stem) and stem)
+    if id then
+      ids[#ids + 1] = id
+    end
+  end
+  return ids
+end
+
+local function next_component(code, ids, child)
+  local family, tokens = parse_code(code)
+  if not family then
+    return nil
+  end
+
+  local kind
+  if child then
+    if #tokens == 0 or tokens[#tokens].kind == 'number' then
+      kind = 'letter'
+    else
+      kind = 'number'
+    end
+  else
+    kind = tokens[#tokens] and tokens[#tokens].kind or 'letter'
+  end
+  local max_rank = 0
+
+  for _, id in ipairs(ids or {}) do
+    local candidate_family, candidate_tokens = parse_code(id)
+    if candidate_family == family then
+      local direct = false
+      if child and #candidate_tokens == #tokens + 1 then
+        direct = true
+        for index = 1, #tokens do
+          if candidate_tokens[index].kind ~= tokens[index].kind or candidate_tokens[index].value ~= tokens[index].value then
+            direct = false
+            break
+          end
+        end
+        direct = direct and candidate_tokens[#candidate_tokens].kind == kind
+      elseif not child and #tokens > 0 and #candidate_tokens == #tokens then
+        direct = true
+        for index = 1, #tokens - 1 do
+          if candidate_tokens[index].kind ~= tokens[index].kind or candidate_tokens[index].value ~= tokens[index].value then
+            direct = false
+            break
+          end
+        end
+        direct = direct and candidate_tokens[#candidate_tokens].kind == kind
+      end
+      if direct then
+        max_rank = math.max(max_rank, token_rank(candidate_tokens[#candidate_tokens]))
+      end
+    end
+  end
+
+  local next_token = token_from_rank(kind, max_rank + 1)
+  if child then
+    return code .. next_token
+  end
+  local parent = code:sub(1, #code - #tokens[#tokens].value)
+  return parent .. next_token
+end
+
+function M.next_sibling(code, stems)
+  return next_component(code, collect_ids(stems), false)
+end
+
+function M.next_child(code, stems)
+  return next_component(code, collect_ids(stems), true)
+end
+
+function M.is_unique_id(code, stems)
+  for _, id in ipairs(collect_ids(stems)) do
+    if id == code then
+      return false
+    end
+  end
+  return true
+end
+
 local function current_concept()
   local path = vim.api.nvim_buf_get_name(0)
   if path == '' or not path:match '/10%-Concepts/' then
-    notify('Abra uma nota em 10-Concepts para criar uma nota relacionada.', vim.log.levels.WARN)
+    notify('Open a note in 10-Concepts to create a related concept.', vim.log.levels.WARN)
     return nil
   end
 
   local stem = vim.fn.fnamemodify(path, ':t:r')
   local code = code_from_stem(stem)
   if not code then
-    notify('A nota atual não possui um ID semântico reconhecível.', vim.log.levels.WARN)
+    notify('The current note does not have a recognizable semantic ID.', vim.log.levels.WARN)
     return nil
   end
 
@@ -68,38 +207,11 @@ local function current_concept()
 end
 
 local function next_sibling(code)
-  local family, letter, suffix = code:match '^([0-9]+)([a-z])([0-9]*)$'
-  if not family then
-    return nil
-  end
-
-  local stems = all_stems()
-  if suffix == '' then
-    local max_letter = 0
-    for stem in pairs(stems) do
-      local candidate = stem:match('^' .. family .. '([a-z])%-')
-      if candidate then
-        max_letter = math.max(max_letter, string.byte(candidate) - string.byte 'a' + 1)
-      end
-    end
-    return family .. string.char(string.byte 'a' + max_letter)
-  end
-
-  local max_number = 0
-  for stem in pairs(stems) do
-    local candidate = stem:match('^' .. family .. letter .. '([0-9]+)%-')
-    if candidate then
-      max_number = math.max(max_number, tonumber(candidate))
-    end
-  end
-  return family .. letter .. (max_number + 1)
+  return M.next_sibling(code, all_stems())
 end
 
 local function next_child(code)
-  if code:match '[a-z]$' then
-    return code .. '1'
-  end
-  return code .. 'a'
+  return M.next_child(code, all_stems())
 end
 
 local function domain_for_code(code)
@@ -125,8 +237,13 @@ end
 local function create_note(opts)
   local filename = opts.filename .. '.md'
   local target = vim.fs.joinpath(VAULT, opts.dir, filename)
+  local semantic_id = filename:match '^([0-9]+[a-z][a-z0-9]*)%-'
+  if semantic_id and not M.is_unique_id(semantic_id, all_stems()) then
+    notify('Semantic ID already exists: ' .. semantic_id, vim.log.levels.WARN)
+    return
+  end
   if vim.uv.fs_stat(target) then
-    notify('A nota já existe: ' .. vim.fs.relpath(VAULT, target), vim.log.levels.WARN)
+    notify('A note already exists: ' .. vim.fs.relpath(VAULT, target), vim.log.levels.WARN)
     return
   end
 
@@ -148,7 +265,7 @@ local function prompt_title(prompt, callback)
   vim.ui.input({ prompt = prompt }, function(title)
     title = title and vim.trim(title) or ''
     if title == '' then
-      notify('Operação cancelada.', vim.log.levels.WARN)
+      notify('Operation cancelled.', vim.log.levels.WARN)
       return
     end
     callback(title)
@@ -156,10 +273,10 @@ local function prompt_title(prompt, callback)
 end
 
 function M.capture()
-  prompt_title('Título da captura: ', function(title)
+  prompt_title('Capture title: ', function(title)
     local filename = slugify(title)
     if filename == '' then
-      notify('O título não produz um nome de arquivo válido.', vim.log.levels.ERROR)
+      notify('The title does not produce a valid filename.', vim.log.levels.ERROR)
       return
     end
     create_note {
@@ -173,10 +290,10 @@ function M.capture()
 end
 
 function M.source()
-  prompt_title('Título da fonte: ', function(title)
+  prompt_title('Source title: ', function(title)
     local filename = slugify(title)
     if filename == '' then
-      notify('O título não produz um nome de arquivo válido.', vim.log.levels.ERROR)
+      notify('The title does not produce a valid filename.', vim.log.levels.ERROR)
       return
     end
     create_note {
@@ -197,14 +314,14 @@ function M.related()
 
   local code = next_sibling(current.code)
   if not code then
-    notify('Não foi possível calcular o próximo irmão.', vim.log.levels.ERROR)
+    notify('Could not determine the next sibling ID.', vim.log.levels.ERROR)
     return
   end
 
-  prompt_title(code .. ' — título: ', function(title)
+  prompt_title(code .. ' — title: ', function(title)
     local slug = slugify(title)
     if slug == '' then
-      notify('O título não produz um nome de arquivo válido.', vim.log.levels.ERROR)
+      notify('The title does not produce a valid filename.', vim.log.levels.ERROR)
       return
     end
     create_note {
@@ -224,10 +341,10 @@ function M.child()
   end
 
   local code = next_child(current.code)
-  prompt_title(code .. ' — título: ', function(title)
+  prompt_title(code .. ' — title: ', function(title)
     local slug = slugify(title)
     if slug == '' then
-      notify('O título não produz um nome de arquivo válido.', vim.log.levels.ERROR)
+      notify('The title does not produce a valid filename.', vim.log.levels.ERROR)
       return
     end
     create_note {
@@ -242,20 +359,20 @@ end
 
 function M.family()
   vim.ui.select(M.domains, {
-    prompt = 'Domínio da nova família: ',
+    prompt = 'Domain for the new concept family: ',
     format_item = function(domain)
       return domain.code .. ' — ' .. domain.name
     end,
   }, function(domain)
     if not domain then
-      notify('Operação cancelada.', vim.log.levels.WARN)
+      notify('Operation cancelled.', vim.log.levels.WARN)
       return
     end
 
-    prompt_title(domain.code .. ' — nome da família: ', function(title)
+    prompt_title(domain.code .. ' — family name: ', function(title)
       local slug = slugify(title)
       if slug == '' then
-        notify('O título não produz um nome de arquivo válido.', vim.log.levels.ERROR)
+        notify('The title does not produce a valid filename.', vim.log.levels.ERROR)
         return
       end
       local family = next_family(domain)

@@ -42,6 +42,9 @@ return {
     opts = {
       backend = 'kitty',
       processor = 'magick_cli',
+      -- Prevent hijacking virtual buffers like mini.files previews (minifiles://*.jpg),
+      -- which sets modifiable=false and crashes MiniFiles.synchronize() on refresh.
+      hijack_file_patterns = {},
       integrations = {
         markdown = {
           enabled = true,
