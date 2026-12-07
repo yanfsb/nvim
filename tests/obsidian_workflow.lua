@@ -1,7 +1,13 @@
 local root = vim.fn.getcwd()
 package.path = table.concat({ root .. '/lua/?.lua', root .. '/lua/?/init.lua', package.path }, ';')
 
+local test_vault = vim.fn.tempname()
+local expand = vim.fn.expand
+vim.fn.expand = function(expr, ...)
+  return expr == '~/vault' and test_vault or expand(expr, ...)
+end
 local workflow = require 'vault.obsidian_workflow'
+vim.fn.expand = expand
 local workflow_file = assert(io.open(root .. '/lua/vault/obsidian_workflow.lua', 'r'))
 local workflow_source = workflow_file:read '*a'
 workflow_file:close()
@@ -40,4 +46,105 @@ equal(workflow.next_child('30001a', { '30001a', '30001a1', '30001a1a', '30001b' 
 assert(not workflow.is_unique_id('30001a', { '30001a-MuSig.md' }), 'duplicate semantic ID should be detected independently of title')
 assert(workflow.is_unique_id('30001b', { '30001a-MuSig.md' }), 'different semantic ID should remain available')
 
+local function test_person_workflow()
+  local people = vim.fs.joinpath(test_vault, '00-Index', 'People')
+  vim.fn.mkdir(people, 'p')
+  vim.fn.writefile({ '# People' }, people .. '/README.md')
+
+  local input, created, opened, message
+  local writes = 0
+  vim.ui.input = function(opts, callback)
+    equal(opts.prompt, 'Person name: ')
+    callback(input)
+  end
+  vim.notify = function(text)
+    message = text
+  end
+  package.loaded['obsidian.note'] = {
+    create = function(opts)
+      created = opts
+      local path = vim.fs.joinpath(test_vault, opts.dir, (opts.id:gsub('%.md$', '')) .. '.md')
+      return {
+        write = function()
+          writes = writes + 1
+          vim.fn.writefile({ 'existing content' }, path)
+        end,
+        open = function()
+          opened = path
+        end,
+      }
+    end,
+    from_file = function(path)
+      return {
+        open = function()
+          opened = path
+        end,
+      }
+    end,
+  }
+  package.loaded.obsidian = { setup = function() end }
+  local spec = require('plugins.obsidian')[1]
+  spec.config(nil, spec.opts)
+  local mapping = vim.fn.maparg('<leader>zp', 'n', false, true)
+  assert(mapping.rhs and mapping.rhs:lower():find('vaultperson', 1, true), 'person mapping should invoke VaultPerson')
+
+  local function run(value)
+    input, opened, message = value, nil, nil
+    vim.cmd.VaultPerson()
+  end
+
+  run(nil)
+  equal(message, 'Operation cancelled.')
+  for _, invalid in ipairs { '  ', '../Other', [[People\Other]], 'Person#Note', 'Name[123]', 'John.md', 'README' } do
+    run(invalid)
+    assert(message, 'expected feedback for rejected person name: ' .. invalid)
+    equal(opened, nil)
+  end
+  equal(writes, 0, 'rejected input must not write a note')
+
+  local name = 'Émilie du Châtelet'
+  local path = people .. '/' .. name .. '.md'
+  run('  ' .. name .. '  ')
+  equal(opened, path, 'preserve spaces, case and accents in the person path')
+  equal(created.title, name)
+  equal(created.dir, '00-Index/People')
+  equal(created.template, 'Person.md')
+  equal(created.verbatim, true)
+  equal(created.tags[1], 'person')
+  equal(writes, 1)
+  vim.fn.writefile({ 'keep this edit' }, path)
+  run(name)
+  equal(opened, path, 'reopen the existing person')
+  run 'émilie DU CHÂTELET'
+  equal(opened, path, 'match case variants including accented letters')
+  equal(writes, 1, 'reopening must not write to disk')
+  equal(vim.fn.readfile(path)[1], 'keep this edit')
+
+  local case_variant = people .. '/' .. vim.fn.tolower(name) .. '.md'
+  if not vim.uv.fs_stat(case_variant) then -- case-sensitive filesystem
+    vim.fn.writefile({ 'distinct existing note' }, case_variant)
+    run(name)
+    assert(message, 'report an ambiguous match')
+    equal(opened, nil, 'do not choose between ambiguous matches')
+    equal(writes, 1)
+  end
+
+  local metadata = workflow.frontmatter {
+    id = name,
+    path = path,
+    metadata = { id = name, aliases = { 'Gabrielle Émilie' }, topics = { 'mathematics' }, created = '2026-01-01' },
+  }
+  equal(metadata.title, name)
+  equal(metadata.type, 'person', 'recognize person notes without a template')
+  equal(metadata.id, nil, 'person notes need no explicit ID')
+  equal(metadata.aliases[1], 'Gabrielle Émilie')
+  equal(metadata.topics[1], 'mathematics')
+  equal(metadata.created, '2026-01-01')
+  local index = workflow.frontmatter { id = 'README', path = people .. '/README.md', metadata = { type = 'index' } }
+  equal(index.type, 'index', 'the People index is not a person')
+end
+
+local ok, err = xpcall(test_person_workflow, debug.traceback)
+vim.fn.delete(test_vault, 'rf')
+assert(ok, err)
 print 'obsidian workflow tests passed'

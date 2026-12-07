@@ -1,6 +1,7 @@
 local M = {}
 
 local VAULT = vim.fn.expand '~/vault'
+local PEOPLE_DIR = '00-Index/People'
 
 M.domains = {
   { code = '1000', name = 'Bitcoin', folder = '10-Concepts/1000-Bitcoin', topic = 'bitcoin' },
@@ -237,7 +238,8 @@ end
 local function create_note(opts)
   local filename = opts.filename .. '.md'
   local target = vim.fs.joinpath(VAULT, opts.dir, filename)
-  local semantic_id = filename:match '^([0-9]+[a-z][a-z0-9]*)%-'
+  local is_person = opts.dir == PEOPLE_DIR
+  local semantic_id = not is_person and code_from_stem(filename)
   if semantic_id and not M.is_unique_id(semantic_id, all_stems()) then
     notify('Semantic ID already exists: ' .. semantic_id, vim.log.levels.WARN)
     return
@@ -249,7 +251,8 @@ local function create_note(opts)
 
   local Note = require 'obsidian.note'
   local note = Note.create {
-    id = opts.filename,
+    -- Obsidian strips the suffix from an explicit Markdown filename.
+    id = is_person and filename or opts.filename,
     title = opts.title,
     dir = opts.dir,
     verbatim = true,
@@ -302,6 +305,41 @@ function M.source()
       dir = '20-Resources/Articles',
       template = 'Source.md',
       tags = { 'source' },
+    }
+  end)
+end
+
+function M.person()
+  prompt_title('Person name: ', function(title)
+    local folded = vim.fn.tolower(title)
+    if title:find '[<>:"/\\|?*%[%]#%^%c]' or vim.startswith(title, '.') or vim.endswith(title, '.') or vim.endswith(folded, '.md') or folded == 'readme' then
+      notify('Enter a valid person name without an extension.', vim.log.levels.WARN)
+      return
+    end
+
+    local dir = vim.fs.joinpath(VAULT, PEOPLE_DIR)
+    local existing
+    if vim.uv.fs_stat(dir) then
+      for filename, kind in vim.fs.dir(dir) do
+        if vim.fn.tolower(filename) == folded .. '.md' then
+          if existing or kind ~= 'file' then
+            notify('Cannot choose a person note for: ' .. title, vim.log.levels.WARN)
+            return
+          end
+          existing = vim.fs.joinpath(dir, filename)
+        end
+      end
+    end
+    if existing then
+      require('obsidian.note').from_file(existing):open()
+      return
+    end
+    create_note {
+      filename = title,
+      title = title,
+      dir = PEOPLE_DIR,
+      template = 'Person.md',
+      tags = { 'person' },
     }
   end)
 end
@@ -398,6 +436,8 @@ local function note_kind(note)
     return 'source'
   elseif template:match 'Inbox%.md' or path:match '/00%-Inbox/' then
     return 'inbox'
+  elseif template == 'Person.md' or (('/' .. path):find('/' .. PEOPLE_DIR .. '/', 1, true) and not vim.endswith(vim.fn.tolower(path), '/readme.md')) then
+    return 'person'
   elseif path:match '/30%-Projects/' then
     return 'project'
   end
@@ -407,10 +447,15 @@ end
 function M.frontmatter(note)
   local metadata = vim.deepcopy(note.metadata or {})
   local kind = note_kind(note)
-  local code = code_from_stem(note.id) or note.id
+  local code = kind == 'person' and note.id or (code_from_stem(note.id) or note.id)
   local title = note.title or metadata.title or code
 
-  metadata.id = code
+  if kind ~= 'person' then
+    metadata.id = code
+  elseif metadata.id == vim.fs.basename(tostring(note.path or '')):gsub('%.[mM][dD]$', '') then
+    -- Template cloning copies the filename into metadata.id. Let the filename serve as the ID.
+    metadata.id = nil
+  end
   metadata.title = title
   metadata.aliases = note.aliases and #note.aliases > 0 and note.aliases or metadata.aliases or {}
   metadata.tags = note.tags and #note.tags > 0 and note.tags or metadata.tags or {}
@@ -436,6 +481,9 @@ function M.frontmatter(note)
     metadata.status = metadata.status or 'unprocessed'
     metadata.captured = metadata.captured or os.date '%Y-%m-%d'
     metadata.topics = metadata.topics or {}
+  elseif kind == 'person' then
+    metadata.type = 'person'
+    metadata.topics = metadata.topics or {}
   end
 
   return metadata
@@ -445,6 +493,7 @@ function M.setup()
   local commands = {
     VaultCapture = M.capture,
     VaultSource = M.source,
+    VaultPerson = M.person,
     VaultConceptRelated = M.related,
     VaultConceptChild = M.child,
     VaultConceptFamily = M.family,

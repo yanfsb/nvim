@@ -90,6 +90,7 @@ return {
       -- Vault workflow
       vim.keymap.set('n', '<leader>zn', '<cmd>VaultCapture<cr>', { desc = 'Capture in Inbox' })
       vim.keymap.set('n', '<leader>zr', '<cmd>VaultSource<cr>', { desc = 'Create source note' })
+      vim.keymap.set('n', '<leader>zp', '<cmd>VaultPerson<cr>', { desc = 'Create or open person note' })
       vim.keymap.set('n', '<leader>zc', '<cmd>VaultConceptRelated<cr>', { desc = 'Create related concept' })
       vim.keymap.set('n', '<leader>zC', '<cmd>VaultConceptChild<cr>', { desc = 'Create child concept' })
       vim.keymap.set('n', '<leader>zg', '<cmd>VaultConceptFamily<cr>', { desc = 'Create concept family' })
