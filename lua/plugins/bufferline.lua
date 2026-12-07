@@ -43,21 +43,12 @@ return {
       --- @param bufnr integer Buffer number to check
       --- @return boolean True if buffer is a real file buffer
       function M.is_real_buffer(bufnr)
-        -- Validate buffer exists first
-        if not vim.api.nvim_buf_is_valid(bufnr) then
+        if not vim.api.nvim_buf_is_valid(bufnr) or not vim.bo[bufnr].buflisted then
           return false
         end
 
-        -- Safely get buffer options with error handling
-        local ok, buftype = pcall(vim.api.nvim_get_option_value, 'buftype', { buf = bufnr })
-        if not ok then
-          return false
-        end
-
-        local ok2, filetype = pcall(vim.api.nvim_get_option_value, 'filetype', { buf = bufnr })
-        if not ok2 then
-          return false
-        end
+        local buftype = vim.bo[bufnr].buftype
+        local filetype = vim.bo[bufnr].filetype
 
         -- Exclude terminal, toggleterm, quickfix, help, and other special buffers
         if buftype == 'terminal' or filetype == 'toggleterm' or filetype == 'terminal' then
@@ -90,18 +81,22 @@ return {
         end
 
         local tab_data = M.tab_buffers[tabpage]
+        local is_current = tabpage == vim.api.nvim_get_current_tabpage() and bufnr == vim.api.nvim_get_current_buf()
 
-        -- Check if buffer is already in this tab
         for i, buf in ipairs(tab_data.buffers) do
           if buf == bufnr then
-            tab_data.active_index = i
+            if is_current then
+              tab_data.active_index = i
+            end
             return
           end
         end
 
-        -- Add new buffer to tab
         table.insert(tab_data.buffers, bufnr)
-        tab_data.active_index = #tab_data.buffers
+        M.version = M.version + 1
+        if is_current then
+          tab_data.active_index = #tab_data.buffers
+        end
       end
 
       --- Get current tab's buffer list (automatically filters invalid buffers)
@@ -113,49 +108,51 @@ return {
 
         local tab_data = M.tab_buffers[tabpage]
         local valid_buffers = {}
+        local active_index = 0
 
-        -- Filter out invalid/deleted buffers
-        for _, buf in ipairs(tab_data.buffers) do
-          if vim.api.nvim_buf_is_valid(buf) then
+        for i, buf in ipairs(tab_data.buffers) do
+          if M.is_real_buffer(buf) then
             table.insert(valid_buffers, buf)
+            if i <= tab_data.active_index then
+              active_index = #valid_buffers
+            end
           end
         end
 
-        -- Update the buffer list with only valid buffers
-        tab_data.buffers = valid_buffers
-        if tab_data.active_index > #valid_buffers then
-          tab_data.active_index = math.max(MIN_BUFFER_INDEX, #valid_buffers)
+        if #valid_buffers ~= #tab_data.buffers then
+          tab_data.buffers = valid_buffers
+          tab_data.active_index = math.max(MIN_BUFFER_INDEX, active_index)
+          M.version = M.version + 1
         end
 
-        return valid_buffers
+        return tab_data.buffers
       end
 
-      --- Switch to next buffer in current tab (cycles to first if at end)
+      local function cycle_buffer(step)
+        local tabpage = vim.api.nvim_get_current_tabpage()
+        local buffers = M.get_tab_buffers(tabpage)
+        if #buffers <= 1 then
+          return
+        end
+
+        local current = vim.api.nvim_get_current_buf()
+        local index = M.tab_buffers[tabpage].active_index
+        for i, buf in ipairs(buffers) do
+          if buf == current then
+            index = i
+            break
+          end
+        end
+
+        vim.api.nvim_set_current_buf(buffers[(index - 1 + step) % #buffers + 1])
+      end
+
       function M.next_buffer()
-        local tabpage = vim.api.nvim_get_current_tabpage()
-        local tab_buffers = M.get_tab_buffers(tabpage)
-
-        if #tab_buffers <= 1 then
-          return
-        end
-
-        local tab_data = M.tab_buffers[tabpage]
-        tab_data.active_index = tab_data.active_index >= #tab_buffers and MIN_BUFFER_INDEX or tab_data.active_index + 1
-        vim.api.nvim_set_current_buf(tab_buffers[tab_data.active_index])
+        cycle_buffer(1)
       end
 
-      --- Switch to previous buffer in current tab (cycles to last if at start)
       function M.prev_buffer()
-        local tabpage = vim.api.nvim_get_current_tabpage()
-        local tab_buffers = M.get_tab_buffers(tabpage)
-
-        if #tab_buffers <= 1 then
-          return
-        end
-
-        local tab_data = M.tab_buffers[tabpage]
-        tab_data.active_index = tab_data.active_index <= MIN_BUFFER_INDEX and #tab_buffers or tab_data.active_index - 1
-        vim.api.nvim_set_current_buf(tab_buffers[tab_data.active_index])
+        cycle_buffer(-1)
       end
 
       --- Switch to buffer by index in current tab
@@ -186,6 +183,7 @@ return {
         for i, buf in ipairs(tab_data.buffers) do
           if buf == bufnr then
             table.remove(tab_data.buffers, i)
+            M.version = M.version + 1
             if tab_data.active_index > i then
               tab_data.active_index = tab_data.active_index - 1
             elseif tab_data.active_index > #tab_data.buffers then
@@ -217,15 +215,35 @@ return {
         vim.api.nvim_buf_delete(bufnr, { force = false })
       end
 
+      local function track_editor_buffer(win)
+        local config = vim.api.nvim_win_get_config(win)
+        -- Previews and bufload() can fire BufEnter in floating windows.
+        if config.relative == '' and not config.external then
+          M.add_buffer_to_tab(vim.api.nvim_win_get_buf(win), vim.api.nvim_win_get_tabpage(win))
+        end
+      end
+
       --- Setup autocmds for automatic buffer tracking across tab lifecycle
       local function setup_autocmds()
         local augroup = vim.api.nvim_create_augroup('TabScopedBuffers', { clear = true })
 
-        -- Track when buffers are entered/opened
-        vim.api.nvim_create_autocmd({ 'BufEnter', 'BufNew' }, {
+        vim.api.nvim_create_autocmd({ 'BufEnter', 'BufWinEnter' }, {
           group = augroup,
-          callback = function(ev)
-            M.add_buffer_to_tab(ev.buf)
+          callback = function()
+            track_editor_buffer(0)
+          end,
+        })
+
+        vim.api.nvim_create_autocmd('TabEnter', {
+          group = augroup,
+          callback = function()
+            local win = vim.api.nvim_get_current_win()
+            -- :tab split reuses the buffer without BufEnter; :tabnew replaces it after TabEnter.
+            vim.schedule(function()
+              if vim.api.nvim_win_is_valid(win) then
+                track_editor_buffer(win)
+              end
+            end)
           end,
         })
 
@@ -257,61 +275,43 @@ return {
 
       --- @class BufferlineFilterCache
       --- @field tab integer|nil Last processed tabpage number
-      --- @field buffers_set table<integer, boolean> Set of buffer numbers in current tab
+      --- @field indices table<integer, integer> Buffer numbers mapped to their tab-local positions
       --- @field version integer Cache version to detect stale data
 
-      --- Cache for bufferline custom_filter to avoid repeated get_tab_buffers calls
-      local filter_cache = {
-        tab = nil,
-        buffers_set = {},
-        version = 0,
-      }
+      --- @type BufferlineFilterCache
+      local filter_cache = { tab = nil, indices = {}, version = 0 }
 
-      --- Update cache version when buffers change
-      --- MUST be done BEFORE setup_autocmds() so autocmds use the patched version
-      local original_add = M.add_buffer_to_tab
-      M.add_buffer_to_tab = function(...)
-        original_add(...)
-        filter_cache.version = filter_cache.version + 1
-      end
-
-      local original_remove = M.remove_buffer_from_tab
-      M.remove_buffer_from_tab = function(...)
-        original_remove(...)
-        filter_cache.version = filter_cache.version + 1
+      local function tab_indices()
+        local tabpage = vim.api.nvim_get_current_tabpage()
+        if filter_cache.tab ~= tabpage or filter_cache.version ~= M.version then
+          local indices = {}
+          for i, buf in ipairs(M.get_tab_buffers(tabpage)) do
+            indices[buf] = i
+          end
+          filter_cache = { tab = tabpage, indices = indices, version = M.version }
+        end
+        return filter_cache.indices
       end
 
       setup_autocmds()
+      track_editor_buffer(0)
 
-      -- Initialize current tab
-      M.add_buffer_to_tab()
-
-      -- Simple bufferline setup with optimized tab-scoped filtering
       bufferline.setup {
         options = {
           numbers = function(opts)
-            -- Show buffer index within current tab
-            local tab_buffers = M.get_tab_buffers()
-            for i, buf in ipairs(tab_buffers) do
-              if buf == opts.id then
-                return string.format('%d', i)
-              end
-            end
-            return ''
+            local index = tab_indices()[opts.id]
+            return index and tostring(index) or ''
           end,
-          custom_filter = function(buf_number, buf_numbers)
-            -- Cached implementation: only refresh when tab or buffers change
-            local current_tab = vim.api.nvim_get_current_tabpage()
-            if filter_cache.tab ~= current_tab or filter_cache.version ~= M.version then
-              filter_cache.tab = current_tab
-              local tab_buffers = M.get_tab_buffers()
-              filter_cache.buffers_set = {}
-              for _, buf in ipairs(tab_buffers) do
-                filter_cache.buffers_set[buf] = true
-              end
-              M.version = filter_cache.version
+          custom_filter = function(buf_number)
+            if not tab_indices()[buf_number] then
+              return false
             end
-            return filter_cache.buffers_set[buf_number] or false
+            -- Buffer type can change without a buffer being added or deleted.
+            if not M.is_real_buffer(buf_number) then
+              M.remove_buffer_from_tab(buf_number)
+              return false
+            end
+            return true
           end,
         },
       }

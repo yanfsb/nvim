@@ -95,8 +95,14 @@ function M.open_all_modified()
 
   local count = 0
   for _, item in ipairs(items) do
-    vim.cmd('badd ' .. vim.fn.fnameescape(item.file))
-    count = count + 1
+    local bufnr = vim.fn.bufadd(item.file)
+    if bufnr > 0 then
+      vim.bo[bufnr].buflisted = true
+      if _G.TabScopedBuffers then
+        _G.TabScopedBuffers.add_buffer_to_tab(bufnr)
+      end
+      count = count + 1
+    end
   end
 
   vim.notify('Added ' .. count .. ' file(s) to buffer list', vim.log.levels.INFO)
