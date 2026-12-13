@@ -33,7 +33,27 @@ return {
       },
       -- Disabled: mini.files is the primary explorer (<leader>e).
       explorer = { enabled = false },
-      image = { enabled = true },
+      image = {
+        enabled = true,
+        img_dirs = { '_Attachments', 'img', 'images', 'assets', 'static', 'public', 'media', 'attachments' },
+        resolve = function(file, src)
+          if src:find '^%w%w+://' then
+            return nil
+          end
+          local vault_root = vim.fs.root(file, '.obsidian')
+          if vault_root then
+            for _, candidate in ipairs {
+              vault_root .. '/_Attachments/' .. src,
+              vault_root .. '/' .. src,
+            } do
+              if vim.fn.filereadable(candidate) == 1 then
+                return candidate
+              end
+            end
+          end
+          return nil
+        end,
+      },
       indent = { enabled = true },
       input = { enabled = true },
       notifier = {

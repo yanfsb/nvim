@@ -35,8 +35,11 @@ return {
       require('markdown-table-mode').setup()
     end,
   },
+  -- Disabled: snacks.image handles inline markdown images (including Obsidian
+  -- wikilinks in _Attachments/) so the two Kitty-graphics renderers don't conflict.
   {
     '3rd/image.nvim',
+    enabled = false,
     build = false,
     ft = { 'markdown' },
     opts = {

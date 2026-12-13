@@ -69,6 +69,12 @@ return {
         style = 'wiki',
       },
 
+      -- Save pasted clipboard images into the vault's shared attachments folder.
+      attachments = {
+        folder = '_Attachments',
+        confirm_img_paste = false,
+      },
+
       -- Disable UI features (avoids conceallevel warning)
       ui = {
         enable = false,
@@ -97,6 +103,7 @@ return {
       vim.keymap.set('n', '<leader>zd', '<cmd>Obsidian today<cr>', { desc = 'Today daily note' })
       vim.keymap.set('n', '<leader>zy', '<cmd>Obsidian yesterday<cr>', { desc = 'Yesterday daily note' })
       vim.keymap.set('n', '<leader>zo', '<cmd>Obsidian open<cr>', { desc = 'Open in Obsidian app' })
+      vim.keymap.set('n', '<leader>zi', '<cmd>Obsidian paste_img<cr>', { desc = 'Paste image from clipboard' })
 
       -- Follow link under cursor
       vim.keymap.set('n', 'gf', function()
